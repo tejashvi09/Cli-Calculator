@@ -77,6 +77,15 @@ class SessionTest(unittest.TestCase):
         self.assertIn("2 + 2  =>  4", history)
         self.assertIn("hex 255  =>  0xFF", history)
 
+    def test_pasted_prompt_is_ignored(self):
+        self.assertEqual(self.s.handle("calc> 2 + 3 * 4"), "14")
+        self.assertEqual(self.s.handle("calc> calc>hex 255"), "0xFF")
+        with self.assertRaises(CalcError) as ctx:
+            self.s.handle("calc> 2 + foo")
+        self.assertEqual(ctx.exception.pos, 10)  # caret still under 'foo'
+        with self.assertRaises(SystemExit):
+            self.s.handle("calc> quit")
+
     def test_quit(self):
         for word in ("quit", "exit", "q"):
             with self.subTest(word=word), self.assertRaises(SystemExit):

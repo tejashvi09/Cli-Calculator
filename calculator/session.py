@@ -48,6 +48,8 @@ ASSIGN_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)")
 RANGE_RE = re.compile(r"^(?P<body>.+?)\s+from\s+(?P<lo>.+?)\s+to\s+(?P<hi>.+?)\s*$")
 AT_RE = re.compile(r"^(?P<body>.+?)\s+at\s+(?:(?P<var>[A-Za-z_]\w*)\s*=\s*)?(?P<at>.+?)\s*$")
 
+PASTED_PROMPT_RE = re.compile(r"\s*(?:calc>\s*)*")
+
 MAX_HISTORY = 100
 MAX_ROOTS_SHOWN = 12
 
@@ -101,8 +103,11 @@ class Session:
 
         Raises CalcError for user mistakes and SystemExit for 'quit'.
         """
+        # Ignore a pasted prompt, so examples copied from the README work as is.
+        start = PASTED_PROMPT_RE.match(line).end()
         try:
-            return self._handle(line)
+            with _shifted(start):
+                return self._handle(line[start:])
         except RecursionError:
             raise CalcError("expression is nested too deeply") from None
 
