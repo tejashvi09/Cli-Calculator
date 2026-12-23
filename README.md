@@ -38,6 +38,8 @@ pycalc
 pycalc "sqrt(2)"
 ```
 
+Output is coloured in a terminal: results in green, exact forms in magenta, errors in red, and each curve of a graph in its own colour. Colour switches off by itself when output goes to a file or another program; to turn it off yourself, set the `NO_COLOR` environment variable or pass `--no-color`.
+
 The command is `pycalc` rather than `calc` because on Windows `calc` is the built-in Calculator app, and a command with that name fails silently.
 
 ## Superpowers
@@ -272,6 +274,7 @@ calculator/
   units.py       unit conversion tables
   bases.py       binary, octal and hex formatting
   session.py     handles commands, conversions and history
+  colors.py      terminal colours (applied just before printing)
   cli.py         interactive mode and one-shot mode
 tests/           unit tests
 ```

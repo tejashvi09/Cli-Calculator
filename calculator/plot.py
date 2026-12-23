@@ -6,7 +6,7 @@ from .errors import CalcError
 
 WIDTH = 64
 HEIGHT = 21
-MARKS = "*o+x#"
+MARKS = "*ox#@"
 
 
 def _label(value):

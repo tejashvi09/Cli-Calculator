@@ -28,7 +28,7 @@ Superpowers:
   plot sin(x), cos(x)              draw graphs (add: from -pi to pi)
   explain 2 + 3 * (4 - 1)^2        show the working, step by step
   derive x^3 at 2                  slope (derivative) at a point
-  integrate exp(-x^2) from -inf to inf   area under a curve
+  integrate x^2 from 0 to 3        area under a curve (limits can be inf)
   exact 0.7071067811865476         find the exact value: sqrt(2)/2
   words 1234567                    in words, with Indian lakh/crore too
   roman 2024                       Roman numerals (and back: roman MMXXIV)
