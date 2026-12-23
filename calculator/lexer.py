@@ -18,6 +18,7 @@ class Token:
     kind: str
     value: object
     pos: int
+    end: int = -1  # index just past the token, used to spot '2x'
 
 
 def tokenize(text):
@@ -41,7 +42,7 @@ def tokenize(text):
                 value = int(digits, base)
             except ValueError:
                 raise CalcError(f"invalid base-{base} number '{text[i:j]}'", i)
-            tokens.append(Token(NUMBER, value, i))
+            tokens.append(Token(NUMBER, value, i, j))
             i = j
             continue
 
@@ -64,7 +65,7 @@ def tokenize(text):
                 value = int(raw) if is_int else float(raw)
             except ValueError:
                 raise CalcError(f"invalid number '{text[i:j]}'", i)
-            tokens.append(Token(NUMBER, value, i))
+            tokens.append(Token(NUMBER, value, i, j))
             i = j
             continue
 
@@ -72,17 +73,17 @@ def tokenize(text):
             j = i
             while j < n and (text[j].isalnum() or text[j] == "_"):
                 j += 1
-            tokens.append(Token(IDENT, text[i:j], i))
+            tokens.append(Token(IDENT, text[i:j], i, j))
             i = j
             continue
 
         for op in OPERATORS:
             if text.startswith(op, i):
-                tokens.append(Token(OP, op, i))
+                tokens.append(Token(OP, op, i, i + len(op)))
                 i += len(op)
                 break
         else:
             raise CalcError(f"unexpected character '{ch}'", i)
 
-    tokens.append(Token(END, None, n))
+    tokens.append(Token(END, None, n, n))
     return tokens
