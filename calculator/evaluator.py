@@ -20,6 +20,7 @@ expression be evaluated many times for plotting, solving and calculus, and
 lets 'explain' show the working one step at a time.
 """
 
+import difflib
 import math
 from dataclasses import dataclass
 
@@ -332,7 +333,7 @@ class Calculator:
                     continue
                 if n.name in self.functions or n.name in self.user_functions:
                     raise CalcError(f"'{n.name}' is a function; use {n.name}(...)", n.pos)
-                raise CalcError(f"unknown name '{n.name}'", n.pos)
+                raise CalcError(f"unknown name '{n.name}'{self.suggest(n.name)}", n.pos)
             if isinstance(n, Call):
                 if defining is not None and n.name == defining:
                     raise CalcError(f"{defining}() can't call itself", n.pos)
@@ -353,7 +354,7 @@ class Calculator:
                 return CONSTANTS[name]
             if name in self.functions or name in self.user_functions:
                 raise CalcError(f"'{name}' is a function; use {name}(...)", node.pos)
-            raise CalcError(f"unknown name '{name}'", node.pos)
+            raise CalcError(f"unknown name '{name}'{self.suggest(name)}", node.pos)
         if kind is Group:
             return self.eval_node(node.inner, scope)
         if kind is Binary:
@@ -403,6 +404,15 @@ class Calculator:
             raise CalcError(f"{name}(): result is too large", pos)
 
     # ---- helpers ----------------------------------------------------
+    def suggest(self, name, functions=False):
+        """' (did you mean 'sin'?)' for a near miss, or ''."""
+        if functions:
+            known = list(self.functions) + list(self.user_functions)
+        else:
+            known = list(self.variables) + list(CONSTANTS)
+        close = difflib.get_close_matches(name, known, n=1, cutoff=0.6)
+        return f" (did you mean '{close[0]}'?)" if close else ""
+
     def _check_arg_count(self, name, count, pos):
         if name in self.user_functions:
             params = self.user_functions[name].params
@@ -410,7 +420,7 @@ class Calculator:
                 raise CalcError(f"{name}() takes {_plural(len(params))}, got {count}", pos)
             return
         if name not in self.functions:
-            raise CalcError(f"unknown function '{name}'", pos)
+            raise CalcError(f"unknown function '{name}'{self.suggest(name, functions=True)}", pos)
         _, min_args, max_args = self.functions[name]
         if count < min_args or (max_args is not None and count > max_args):
             if min_args == max_args:

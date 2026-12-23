@@ -1,6 +1,7 @@
 """Built-in constants and functions."""
 
 import math
+import statistics
 
 from .errors import CalcError
 
@@ -44,6 +45,10 @@ def _log(x, base=10):
 
 def _cbrt(x):
     return math.copysign(abs(x) ** (1 / 3), x)
+
+
+def _sum(*args):
+    return sum(args) if all(isinstance(a, int) for a in args) else math.fsum(args)
 
 
 def _int_args(name, fn):
@@ -95,4 +100,8 @@ def make_functions(angle_mode):
         "max": (max, 1, None),
         "gcd": (_int_args("gcd", math.gcd), 1, None),
         "lcm": (_int_args("lcm", math.lcm), 1, None),
+        "sum": (_sum, 1, None),
+        "mean": (lambda *a: _sum(*a) / len(a), 1, None),
+        "median": (lambda *a: statistics.median(a), 1, None),
+        "stdev": (lambda *a: statistics.stdev(a), 2, None),
     }

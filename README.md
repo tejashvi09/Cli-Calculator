@@ -157,6 +157,104 @@ calc> roman MMXXIV
 MMXXIV = 2024
 ```
 
+### Everything about a number
+
+`about` (or `facts`) tells you whether a number is prime (and which prime it is), its prime factors and divisors, and what makes it special. It factors numbers up to 10^18 in an instant.
+
+```
+calc> about 28
+28
+  prime     no; nearest primes 23 and 29
+  factors   2^2 * 7
+  divisors  1, 2, 4, 7, 14, 28  (6 of them, sum 56)
+  special   even, perfect number (equals the sum of its other divisors), triangular (1 + 2 + ... + 7)
+  bases     0b11100  0o34  0x1C
+  roman     XXVIII
+  words     twenty-eight
+```
+
+It recognises perfect, square, cube, Fibonacci, triangular, factorial, palindrome, Armstrong and Harshad numbers, twin and Mersenne primes, and powers of 2.
+
+### Continue a sequence
+
+`next` (or `sequence`) finds the pattern, gives a formula and predicts what comes next. It knows arithmetic and geometric sequences, Fibonacci-style sums, primes, factorials and polynomials (squares, cubes, triangular numbers and so on).
+
+```
+calc> next 2, 6, 18, 54
+  pattern  multiply by 3 each time (geometric)
+  formula  a(n) = 2 * 3^(n-1)   (n = 1 for the first term)
+  next     162, 486, 1458, 4374
+calc> next 1, 3, 6, 10, 15
+  pattern  quadratic: the second differences are constant
+  formula  a(n) = (n^2 + n)/2   (n = 1 for the first term)
+  next     21, 28, 36, 45
+```
+
+### Statistics
+
+```
+calc> stats 4, 8, 15, 16, 23, 42
+  count      6
+  sum        108
+  mean       18
+  median     15.5
+  mode       none (no value repeats)
+  std dev    13.49073756 (sample), 12.31530213 (population)
+  range      4 to 42  (spread 38)
+  quartiles  Q1 9.75, Q3 21.25
+  box plot   4 |-----[=====|=====]---------------------| 42
+```
+
+`sum`, `mean`, `median` and `stdev` also work as functions inside expressions: `mean(1, 2, 3, 4)` is `2.5`.
+
+### Percentages in plain English
+
+| Type | Result |
+| --- | --- |
+| `18% of 2500` | `18% of 2500 = 450` |
+| `2500 + 18%` | `2500 + 18% = 2950   (18% of 2500 is 450)` |
+| `2950 without 18%` | `2950 without 18% = 2500   (the 18% added was 450)` |
+| `45 is what % of 180` | `45 is 25% of 180` |
+| `change from 80 to 100` | `from 80 to 100 is +25% (increase)` |
+
+`2950 without 18%` removes a percentage that was added, which is how you take GST out of a price. `%` between two numbers (`7 % 3`) is still the remainder.
+
+### Loans, savings and interest
+
+```
+calc> emi 500000 at 8.5% for 5 years
+Loan of 500,000.00 at 8.5% a year for 5 years
+  monthly EMI      10,258.27
+  total interest   115,495.94
+  total paid       615,495.94
+  split            [###################.....] 81% principal, 19% interest
+
+  year    principal paid    interest paid     balance left
+     1         83,814.53        39,284.66       416,185.47
+     2         91,222.97        31,876.21       324,962.49
+     3         99,286.26        23,812.93       225,676.24
+     4        108,062.26        15,036.93       117,613.98
+     5        117,613.98         5,485.21             0.00
+```
+
+`sip 5000 at 12% for 10 years` shows how a monthly investment grows, with a bar for each year. `compound 100000 at 7% for 10 years` shows compound interest and how long the money takes to double. Times can be in years or months (`for 60 months`).
+
+### Dates
+
+| Type | Result |
+| --- | --- |
+| `today` | the date, day of the year, week number and days left in the year |
+| `age 2003-05-14` | exact age in years, months and days, and the next birthday |
+| `days until 2027-01-01` | a countdown (also `days since`, `days between ... and ...`) |
+| `weekday 2026-12-25` | `25 December 2026 is a Friday` |
+| `2026-12-23 + 100 days` | `Friday 2 April 2027` (also weeks, months and years) |
+
+Dates are written as `YYYY-MM-DD`. `today`, `tomorrow` and `yesterday` work too.
+
+### Did you mean?
+
+Near misses get a suggestion: `sinn(2)` says `did you mean 'sin'?`, `pie * 2` suggests `pi`, and `slove x^2 = 4` suggests `solve`.
+
 ## Features
 
 ### Expressions
@@ -178,7 +276,7 @@ Numbers can be written as `42`, `3.14`, `.5`, `1.5e3`, `1_000_000`, or in other 
 
 ### Functions and constants
 
-- **Functions:** `sqrt`, `cbrt`, `abs`, `round(x, digits)`, `floor`, `ceil`, `exp`, `ln`, `log(x, base)` (base 10 by default), `log2`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`, `tanh`, `fact`, `min`, `max`, `gcd`, `lcm`
+- **Functions:** `sqrt`, `cbrt`, `abs`, `round(x, digits)`, `floor`, `ceil`, `exp`, `ln`, `log(x, base)` (base 10 by default), `log2`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`, `tanh`, `fact`, `min`, `max`, `gcd`, `lcm`, `sum`, `mean`, `median`, `stdev`
 - **Constants:** `pi`, `e`, `tau`, `inf`
 - **Angles:** radians by default. Type `deg` or `rad` to switch.
 
@@ -237,6 +335,9 @@ Common names such as `miles`, `pounds` or `celsius` also work. Type `units` in t
 | `solve`, `plot`, `explain` | Solve, draw, show the working |
 | `derive ... at`, `integrate ... from ... to` | Calculus |
 | `exact`, `words`, `roman` | Exact form, words, Roman numerals |
+| `about`, `next`, `stats` | Number facts, sequence patterns, statistics |
+| `emi`, `sip`, `compound` | Loans, investments, interest |
+| `today`, `age`, `days`, `weekday` | Dates |
 | `history` | Show past calculations |
 | `vars` / `clear` | List / delete variables and functions |
 | `deg` / `rad` / `mode` | Set or show the angle mode |
@@ -271,6 +372,11 @@ calculator/
   explain.py     step-by-step working
   exact.py       exact forms of decimals
   words.py       numbers in words and Roman numerals
+  numfacts.py    primes, factors and number properties
+  sequences.py   sequence pattern finder
+  stats.py       statistics and box plots
+  finance.py     EMI, SIP and compound interest
+  dates.py       date arithmetic
   units.py       unit conversion tables
   bases.py       binary, octal and hex formatting
   session.py     handles commands, conversions and history

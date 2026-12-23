@@ -1,9 +1,12 @@
 """Handles one line of user input: commands, conversions and expressions."""
 
+import difflib
 import re
 from contextlib import contextmanager
+from datetime import date
+from fractions import Fraction
 
-from . import analysis, exact, words
+from . import analysis, dates, exact, finance, numfacts, sequences, stats, words
 from .bases import NAMES as BASE_NAMES
 from .bases import to_base
 from .errors import CalcError
@@ -18,7 +21,7 @@ Type an expression and press Enter. Examples:
   2x + 3(x - 1)            a number written against a name or bracket multiplies
   sqrt(16) + sin(pi/2)     functions: sqrt cbrt abs round floor ceil exp ln log log2
                            log10 sin cos tan asin acos atan sinh cosh tanh fact
-                           min max gcd lcm
+                           min max gcd lcm sum mean median stdev
   x = 5                    store a variable; 'ans' holds the last result
   f(x) = x^2 + 1           define your own function, then use f(3)
   0xFF + 0b101             hex, binary and octal numbers
@@ -32,14 +35,27 @@ Superpowers:
   exact 0.7071067811865476         find the exact value: sqrt(2)/2
   words 1234567                    in words, with Indian lakh/crore too
   roman 2024                       Roman numerals (and back: roman MMXXIV)
+  next 2, 6, 18, 54                find the pattern and continue it
+  about 28                         primes, factors and what makes a number special
+  stats 4, 8, 15, 16, 23, 42       mean, median, std dev and a box plot
   hex 255                          convert to another base: bin, oct, hex, dec
   convert 5 km to mi               unit conversion (also: 100 F to C, 1 GiB to MB)
+
+Everyday maths:
+  18% of 2500                      percentages (also: 2500 + 18%, 2950 without 18%,
+                                   45 is what % of 180, change from 80 to 100)
+  emi 500000 at 8.5% for 5 years   loan instalment, with a year-by-year table
+  sip 5000 at 12% for 10 years     monthly investment growth
+  compound 100000 at 7% for 10 years   compound interest
+  age 2003-05-14                   exact age (also: days until 2027-01-01, today,
+                                   weekday 2026-12-25, 2026-12-23 + 100 days)
 
 Commands:
   help        show this help          units     list units
   vars        list variables and functions
   clear       delete all variables and functions
   history     show past calculations  deg/rad   set the angle mode
+  today       today's date
   quit        exit (or Ctrl+D / Ctrl+Z then Enter)"""
 
 CONVERT_RE = re.compile(r"^(?P<left>.+?)\s+(?:to|in)\s+(?P<to>[A-Za-z][A-Za-z0-9/]*)\s*$")
@@ -49,6 +65,15 @@ RANGE_RE = re.compile(r"^(?P<body>.+?)\s+from\s+(?P<lo>.+?)\s+to\s+(?P<hi>.+?)\s
 AT_RE = re.compile(r"^(?P<body>.+?)\s+at\s+(?:(?P<var>[A-Za-z_]\w*)\s*=\s*)?(?P<at>.+?)\s*$")
 
 PASTED_PROMPT_RE = re.compile(r"\s*(?:calc>\s*)*")
+
+NUMBER_TEXT = r"\d+(?:\.\d+)?"
+PCT_OF_RE = re.compile(r"^(?P<p>.+?)\s*%\s*of\s+(?P<y>.+)$", re.I)
+PCT_ADD_RE = re.compile(rf"^(?P<y>.+?)\s*(?P<op>[+-])\s*(?P<p>{NUMBER_TEXT})\s*%$")
+PCT_WITHOUT_RE = re.compile(
+    rf"^(?P<y>.+?)\s+(?:without|excluding|excl\.?)\s+(?P<p>{NUMBER_TEXT})\s*%$", re.I)
+PCT_WHAT_RE = re.compile(
+    r"^(?P<x>.+?)\s+(?:is\s+what\s*%\s*of|as\s+(?:a\s+)?%\s*of)\s+(?P<y>.+)$", re.I)
+CHANGE_RE = re.compile(r"^%?\s*change\s+from\s+(?P<a>.+?)\s+to\s+(?P<b>.+)$", re.I)
 
 MAX_HISTORY = 100
 MAX_ROOTS_SHOWN = 12
@@ -84,9 +109,10 @@ def _with_hint(value):
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, today=date.today):
         self.calc = Calculator()
         self.history = []
+        self.today = today  # a function, so tests can fix the date
         self.commands = {
             "plot": self._plot, "graph": self._plot,
             "solve": self._solve,
@@ -96,6 +122,15 @@ class Session:
             "exact": self._exact, "frac": self._exact,
             "words": self._words,
             "roman": self._roman,
+            "about": self._about, "facts": self._about,
+            "next": self._sequence, "sequence": self._sequence,
+            "stats": self._stats,
+            "emi": self._emi, "loan": self._emi,
+            "sip": self._sip,
+            "compound": self._compound,
+            "weekday": self._weekday,
+            "days": self._days,
+            "age": self._age,
         }
 
     def handle(self, line):
@@ -136,6 +171,8 @@ class Session:
         if word_l in ("deg", "rad") and not rest:
             self.calc.angle_mode = word_l
             return f"Angle mode: {'degrees' if word_l == 'deg' else 'radians'}"
+        if word_l == "today" and not rest and "today" not in self.calc.variables:
+            return dates.today_text(self.today())
         if word_l == "mode" and not rest:
             return f"Angle mode: {'degrees' if self.calc.angle_mode == 'deg' else 'radians'}"
 
@@ -157,7 +194,9 @@ class Session:
                 raise CalcError(f"'{word_l}' needs something to work on; type 'help' for examples")
             result = self.commands[word_l](rest, rest_offset)
         else:
-            result = self._expression(line)
+            result = self._natural(line)
+            if result is None:
+                result = self._expression_or_hint(line, word)
 
         first_line = result.splitlines()[0].strip() if result else ""
         if "\n" in result:
@@ -175,6 +214,79 @@ class Session:
         if assigned:
             return f"{assigned.group(1)} = {format_number(value)}"
         return format_number(value)
+
+    def _expression_or_hint(self, line, word):
+        """Evaluate, but if the first word looks like a misspelt command, say so."""
+        try:
+            return self._expression(line)
+        except CalcError as err:
+            known = (word in self.calc.variables or word in self.calc.functions
+                     or word in self.calc.user_functions)
+            if " " in line and word.isidentifier() and not known:
+                commands = list(self.commands) + list(BASE_NAMES) + ["convert"]
+                close = difflib.get_close_matches(word.lower(), commands, n=1, cutoff=0.7)
+                if close:
+                    raise CalcError(f"unknown command '{word}' (did you mean '{close[0]}'?)",
+                                    0) from None
+            raise
+
+    def _natural(self, line):
+        """Percentages and date arithmetic written as plain English, or None."""
+        match = dates.DATE_MATH_RE.match(line)
+        if match:
+            return dates.date_math(match, self.today())
+
+        if "%" not in line and not CHANGE_RE.match(line):
+            return None
+
+        def value(m, group):
+            return self._value_at(m.group(group), m.start(group))
+
+        fmt = format_number
+        match = PCT_WHAT_RE.match(line)
+        if match:
+            x, y = value(match, "x"), value(match, "y")
+            if y == 0:
+                raise CalcError("division by zero", match.start("y"))
+            pct = x / y * 100
+            self.calc.variables["ans"] = pct
+            return f"{fmt(x)} is {fmt(pct)}% of {fmt(y)}"
+        match = PCT_OF_RE.match(line)
+        if match:
+            p, y = value(match, "p"), value(match, "y")
+            result = p / 100 * y
+            self.calc.variables["ans"] = result
+            return f"{fmt(p)}% of {fmt(y)} = {fmt(result)}"
+        match = PCT_ADD_RE.match(line)
+        if match:
+            y, p = value(match, "y"), value(match, "p")
+            delta = p / 100 * y
+            result = y + delta if match.group("op") == "+" else y - delta
+            self.calc.variables["ans"] = result
+            return (f"{fmt(y)} {match.group('op')} {fmt(p)}% = {fmt(result)}"
+                    f"   ({fmt(p)}% of {fmt(y)} is {fmt(delta)})")
+        match = PCT_WITHOUT_RE.match(line)
+        if match:
+            y, p = value(match, "y"), value(match, "p")
+            base = y / (1 + p / 100)
+            self.calc.variables["ans"] = base
+            return (f"{fmt(y)} without {fmt(p)}% = {fmt(base)}"
+                    f"   (the {fmt(p)}% added was {fmt(y - base)})")
+        match = CHANGE_RE.match(line)
+        if match:
+            a, b = value(match, "a"), value(match, "b")
+            if a == 0:
+                raise CalcError("can't work out a percentage change from zero", match.start("a"))
+            pct = (b - a) / abs(a) * 100
+            self.calc.variables["ans"] = pct
+            word = "increase" if pct > 0 else "decrease" if pct < 0 else "no change"
+            return f"from {fmt(a)} to {fmt(b)} is {'+' if pct > 0 else ''}{fmt(pct)}% ({word})"
+        return None
+
+    def _list_at(self, text, offset):
+        """Evaluate 'a, b, c' into a list of numbers."""
+        return [self._value_at(piece, offset + start)
+                for piece, start in _split_top_level(text)]
 
     def _evaluate_at(self, text, offset):
         """Evaluate a sub-expression, shifting error positions to match the full line."""
@@ -307,6 +419,46 @@ class Session:
                 return f"{text.upper()} = {number}"
         value = self._evaluate_at(text, offset)
         return f"{format_number(value)} = {words.to_roman(value)}"
+
+    def _about(self, text, offset):
+        return numfacts.about(self._evaluate_at(text, offset))
+
+    def _sequence(self, text, offset):
+        values = []
+        for v in self._list_at(text, offset):
+            values.append(Fraction(v) if isinstance(v, int) else Fraction(str(v)))
+        return sequences.describe(values)
+
+    def _stats(self, text, offset):
+        return stats.describe(self._list_at(text, offset))
+
+    def _money(self, text, offset, cmd, fn):
+        match = finance.TERMS_RE.match(text)
+        if not match:
+            raise CalcError(finance.USAGE.format(cmd=cmd))
+        terms = finance.parse(
+            match, lambda g: self._value_at(match.group(g), offset + match.start(g)))
+        result, value = fn(*terms)
+        self.calc.variables["ans"] = value
+        return result
+
+    def _emi(self, text, offset):
+        return self._money(text, offset, "emi", finance.emi)
+
+    def _sip(self, text, offset):
+        return self._money(text, offset, "sip", finance.sip)
+
+    def _compound(self, text, offset):
+        return self._money(text, offset, "compound", finance.compound)
+
+    def _weekday(self, text, offset):
+        return dates.weekday(text, self.today())
+
+    def _days(self, text, offset):
+        return dates.days(text, self.today())
+
+    def _age(self, text, offset):
+        return dates.age(text, self.today())
 
     # ---- conversions ------------------------------------------------
     def _convert(self, text, offset):

@@ -20,7 +20,9 @@ class ColorTest(unittest.TestCase):
     def test_colour_never_changes_the_text(self):
         for line in ("2 + 3", "x = 4", "solve x^2 = 2", "explain 2 + 3 * 4", "help",
                      "plot sin(x), cos(x)", "exact 22/7", "words 1234567", "history",
-                     "convert 5 km to mi", "f(t) = t^2", "vars", "units"):
+                     "convert 5 km to mi", "f(t) = t^2", "vars", "units", "about 28",
+                     "next 1, 4, 9, 16", "stats 1, 2, 3", "emi 100000 at 9% for 2 years",
+                     "sip 1000 at 10% for 3 years", "18% of 50", "age 2000-01-01"):
             with self.subTest(line=line):
                 plain = self.s.handle(line)
                 self.assertEqual(ANSI.sub("", colors.colorize(line, plain)), plain)

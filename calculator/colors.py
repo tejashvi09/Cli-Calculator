@@ -29,6 +29,9 @@ SERIES = {"*": YELLOW, "o": CYAN, "x": MAGENTA, "#": GREEN, "@": BLUE}
 
 PLOT_WORDS = ("plot", "graph")
 ASSIGN_LINE = re.compile(r"^(\s*)([A-Za-z_]\w*)(\s*= )(.*)$")
+KEY_VALUE_LINE = re.compile(r"^(  )([a-z][a-zA-Z' ]*?[a-zA-Z])(\s{2,})(\S.*)$")
+BAR_RUN = re.compile(r"#+")
+HEADED_COMMANDS = ("about", "facts", "emi", "loan", "sip", "compound", "today", "age")
 FUNCTION_LINE = re.compile(r"^\s*[A-Za-z_]\w*\([^)]*\) = ")
 HINT_PART = re.compile(r"^(.*?)(  \(= .*\))$")
 HISTORY_LINE = re.compile(r"^(\s*\d+  )(.*?)(  =>  )(.*)$")
@@ -104,9 +107,26 @@ def _general_line(line):
         first, *rest = line.split(" = ")
         tail = [paint(part, RESULT if i == len(rest) - 1 else HINT) for i, part in enumerate(rest)]
         return first + paint(" = ", DIM) + paint(" = ", DIM).join(tail)
+    if line.startswith("  year ") and "paid" in line:
+        return paint(line, DIM)  # EMI table header
+    key_value = KEY_VALUE_LINE.match(line)
+    if key_value:
+        indent, key, gap, value = key_value.groups()
+        return indent + paint(key, NAME) + gap + _bars(value, RESULT)
     if line.startswith("  "):
-        return paint(line, GREEN)  # words written out, listings
+        return _bars(line, GREEN)  # words written out, tables, charts
     return _value(line)
+
+
+def _bars(text, style):
+    """Paint text, with any '####' bars in their own colour."""
+    out, last = [], 0
+    for match in BAR_RUN.finditer(text):
+        out.append(paint(text[last:match.start()], style))
+        out.append(paint(match.group(), BOLD + CYAN))
+        last = match.end()
+    out.append(paint(text[last:], style))
+    return "".join(out)
 
 
 def _plot(output):
@@ -192,7 +212,10 @@ def colorize(line, output):
         return _help(output)
     if word == "units":
         return "\n".join(paint(l, BOLD) if l.endswith(":") else l for l in output.splitlines())
-    return "\n".join(_general_line(l) for l in output.splitlines())
+    lines = output.splitlines()
+    if word in HEADED_COMMANDS and lines and not lines[0].startswith(" "):
+        return "\n".join([paint(lines[0], BOLD)] + [_general_line(l) for l in lines[1:]])
+    return "\n".join(_general_line(l) for l in lines)
 
 
 def error(text):
